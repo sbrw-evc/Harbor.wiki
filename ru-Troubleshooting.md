@@ -1,7 +1,7 @@
 # Диагностика
 
 ```bash
-cd /opt/amnezia-control
+cd /opt/network-control
 docker compose ps
 docker compose logs -f backend
 docker compose logs -f awg-client
@@ -11,7 +11,7 @@ docker compose logs -f flow-collector
 ## Туннель шлюза
 
 ```bash
-docker exec ac-awg-client awg show awg0
+docker exec nc-awg-client awg show awg0
 ping -c3 -I awg0 10.8.1.0
 curl --interface awg0 https://ifconfig.me
 ip rule; ip route show table 200
@@ -35,22 +35,23 @@ ip rule; ip route show table 200
 
 ## Потоки не появляются
 
-- `/ip traffic-flow print` — `enabled: yes`, есть target на `GATEWAY_IP:2055`.
+- `/ip traffic-flow print` — `enabled: yes`, есть target на адрес шлюза, порт 2055.
 - `docker compose logs flow-collector` — строка `goflow2 listening`; раз в 5 минут — счётчики received/written.
 - Брандмауэр хоста шлюза должен пропускать UDP 2055.
 
 ## Вход в панель
 
-- «Неверный логин или пароль» — проверьте раскладку (кнопка с глазом показывает введённый пароль); после 5 ошибок учётная запись блокируется на 10 минут.
-- `INITIAL_ADMIN_PASSWORD` из `.env` действует только до первого входа: панель сразу требует задать собственный пароль, после этого работает только он.
-- Забыт пароль — `docker compose exec backend python -m app.cli reset-password admin`.
+- «Это приложение не подключено к SPA» — вставьте ключ подключения в «Настройки → SPA» (см. [[Конфигурация|ru-Configuration]]); повреждённый ключ показывается на той же странице.
+- «У вас нет роли в Harbor» — администратор SPA должен выдать вам `admin`, `operator` или `viewer`.
+- Пароли, ключи доступа и MFA управляются в SPA (меню пользователя → Учётная запись и безопасность).
+- «SPA отклонил ключ подключения» в настройках — ключ перевыпущен в SPA: вставьте новый в «Настройки → SPA».
 - Старый интерфейс после обновления — `Ctrl+F5` (HTML не кэшируется, ресурсы версионированы).
 
 ## OpenBao
 
 ```bash
-docker exec ac-openbao bao status -address=http://127.0.0.1:8200
-docker compose logs bao-init
+docker exec nc-openbao bao status -address=http://127.0.0.1:8200
+docker compose logs backend | grep -i -E "openbao|setup"
 ```
 
 `Sealed: true` после перезапуска — проверьте наличие и права `openbao/keys/unseal.key` (владелец — пользователь openbao).
@@ -72,7 +73,7 @@ docker compose logs bao-init
 
 1. На VPS: `sh vps/github-proxy/install.sh` (задайте `PAC_PROXIES=<шлюз>:3128,10.8.1.0:3128`). Скрипт включает BBR
    и запускает `gh-proxy` (HTTPS CONNECT, только порт 443) на адресе туннеля `10.8.1.0:3128`.
-2. На шлюзе: `PORT_FORWARDS=3128=10.8.1.0:3128` в `.env`, затем `docker compose up -d awg-client` —
+2. На шлюзе: «Настройки → Шлюз и локальная сеть → Пробросы портов» `3128=10.8.1.0:3128` (awg-client сам перезапустит туннель) —
    прокси доступен в LAN как `<шлюз>:3128`.
 3. Git: `git config --global http.https://github.com/.proxy http://<шлюз>:3128`.
 4. Браузер: системный прокси «Использовать сценарий настройки» — `http://<шлюз>:3128/proxy.pac` (только домены
